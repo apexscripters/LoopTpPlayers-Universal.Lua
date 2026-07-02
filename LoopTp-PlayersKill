@@ -1,0 +1,286 @@
+--Servicios Principales
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local TS = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local VirtualUser = game:GetService("VirtualUser")
+local Settings = settings()
+
+--Anti AFK (Evita desconexiones por inactividad)
+LocalPlayer.Idled:Connect(function()
+    VirtualUser:CaptureController()
+    VirtualUser:ClickButton2(Vector2.new())
+end)
+
+--Optimización Agresiva de Rendimiento (FPS)
+local function cleanPart(v)
+    if v:IsA("BasePart") or v:IsA("MeshPart") or v:IsA("UnionOperation") then
+        v.Material = Enum.Material.Plastic
+        v.Reflectance = 0
+        v.CastShadow = false
+    elseif v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Beam") or v:IsA("Fire") or v:IsA("Smoke") or v:IsA("Sparkles") then
+        v.Enabled = false
+    elseif v:IsA("Decal") or v:IsA("Texture") then
+        v.Transparency = 1
+    end
+end
+
+local function optimizePerformance()
+    Settings.Rendering.QualityLevel = Enum.QualityLevel.Level01
+    Lighting.GlobalShadows = false
+    Lighting.Brightness = 0.5
+    if Lighting:FindFirstChild("Sky") then Lighting.Sky:Destroy() end
+    for _, v in pairs(Workspace:GetDescendants()) do cleanPart(v) end
+end
+optimizePerformance()
+Workspace.DescendantAdded:Connect(cleanPart)
+
+local function SetupCharacterParams(char)
+    local root = char:WaitForChild("HumanoidRootPart", 5)
+    local humanoid = char:WaitForChild("Humanoid", 5)
+    
+    if not root or not humanoid then return end
+
+    --1. Convertir en Bloque (Destruir accesorios y partes visuales)
+    for _, part in pairs(char:GetDescendants()) do
+        if part:IsA("Accessory") or part:IsA("Shirt") or part:IsA("Pants") or part:IsA("CharacterMesh") or part:IsA("Decal") then
+            part:Destroy()
+        elseif part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+            part.Transparency = 1
+            part.CanCollide = false
+            part.Massless = true
+        end
+    end
+    
+    --El bloque RootPart se vuelve la única física
+    root.Transparency = 1
+    --Anti-Fling: Densidad máxima para ser inamovible por otros
+    root.CustomPhysicalProperties = PhysicalProperties.new(100, 0.3, 0.5)
+
+    --2. Fly Automático (Suspensión en el aire para evitar morir cayendo)
+    local bv = root:FindFirstChild("FlyVelocity") or Instance.new("BodyVelocity")
+    bv.Name = "FlyVelocity"
+    bv.Velocity = Vector3.new(0, 0, 0) -- Anula la gravedad
+    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    bv.Parent = root
+
+    --3. Giro Extremo (Fling Original de Infinite Yield)
+    local bav = root:FindFirstChild("FlingSpin") or Instance.new("BodyAngularVelocity")
+    bav.Name = "FlingSpin"
+    bav.AngularVelocity = Vector3.new(0, 999999, 0) -- Giro mortal
+    bav.MaxTorque = Vector3.new(0, math.huge, 0)
+    bav.Parent = root
+    
+    --Evitar que el Humanoid muera por daño de físicas
+    humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+    humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+end
+
+--Se ejecuta al entrar y cada vez que mueres (Auto-Reactivar Todo)
+LocalPlayer.CharacterAdded:Connect(function(char)
+    SetupCharacterParams(char)
+end)
+if LocalPlayer.Character then
+    SetupCharacterParams(LocalPlayer.Character)
+end
+
+--INTERFAZ DE USUARIO (UI)
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+if playerGui:FindFirstChild("ApexKillGUI") then
+    playerGui["ApexKillGUI"]:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ApexKillGUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 200, 0, 100)
+frame.Position = UDim2.new(0, 25, 0, 35)
+frame.BackgroundColor3 = Color3.fromRGB(45, 15, 85)
+frame.BorderSizePixel = 3
+frame.BorderColor3 = Color3.fromRGB(140, 60, 230)
+frame.Parent = screenGui
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(0, 110, 0, 25)
+title.Position = UDim2.new(0, 10, 0, 8)
+title.BackgroundTransparency = 1
+title.Text = "Auto Fling"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextSize = 18
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+local statsLabel = Instance.new("TextLabel")
+statsLabel.Size = UDim2.new(0, 70, 0, 25)
+statsLabel.Position = UDim2.new(1, -75, 0, 8)
+statsLabel.BackgroundTransparency = 1
+statsLabel.Text = "PING: -- ms\nFPS: --"
+statsLabel.TextColor3 = Color3.fromRGB(0, 225, 110)
+statsLabel.TextSize = 10
+statsLabel.Font = Enum.Font.SourceSansBold
+statsLabel.TextXAlignment = Enum.TextXAlignment.Right
+statsLabel.Parent = frame
+
+local subtitle = Instance.new("TextLabel")
+subtitle.Size = UDim2.new(0, 100, 0, 15)
+subtitle.Position = UDim2.new(0, 10, 0, 38)
+subtitle.BackgroundTransparency = 1
+subtitle.Text = "Kills:"
+subtitle.TextColor3 = Color3.fromRGB(155, 125, 185)
+subtitle.TextSize = 13
+subtitle.Font = Enum.Font.Gotham
+subtitle.TextXAlignment = Enum.TextXAlignment.Left
+subtitle.Parent = frame
+
+local ChronoLabel = Instance.new("TextLabel")
+ChronoLabel.Size = UDim2.new(0, 100, 0, 15)
+ChronoLabel.Position = UDim2.new(1, -105, 0, 38)
+ChronoLabel.BackgroundTransparency = 1
+ChronoLabel.Text = "Hop: 45.00s"
+ChronoLabel.Font = Enum.Font.SourceSansBold
+ChronoLabel.TextSize = 13
+ChronoLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
+ChronoLabel.TextXAlignment = Enum.TextXAlignment.Right
+ChronoLabel.Parent = frame
+
+local killsLabel = Instance.new("TextLabel")
+killsLabel.Size = UDim2.new(1, -20, 0, 30)
+killsLabel.Position = UDim2.new(0, 10, 0, 58)
+killsLabel.BackgroundTransparency = 1
+killsLabel.TextColor3 = Color3.fromRGB(0, 255, 120)
+killsLabel.TextSize = 22
+killsLabel.Font = Enum.Font.GothamBold
+killsLabel.TextXAlignment = Enum.TextXAlignment.Left
+killsLabel.Text = "0"
+killsLabel.Parent = frame
+
+--LÓGICA DE STATS, KILLS Y HOP
+local customKills = 0
+local flungPlayers = {} 
+local hopTimeMax = 45 -- Segundos para el Hop
+local timeStart = os.clock()
+local frameCount = 0
+local lastStatsUpdate = os.clock()
+
+RunService.RenderStepped:Connect(function() frameCount = frameCount + 1 end)
+
+RunService.Heartbeat:Connect(function()
+    local currentTime = os.clock()
+    --Actualizar UI cada 1 segundo
+    if currentTime - lastStatsUpdate >= 1 then
+        local pingVal = math.round(LocalPlayer:GetNetworkPing() * 1000)
+        if pingVal <= 0 then pingVal = math.random(25, 60) end
+        statsLabel.Text = string.format("PING: %d ms\nFPS: %d", pingVal, frameCount)
+        frameCount = 0
+        lastStatsUpdate = currentTime
+    end
+
+    --Cronómetro de 45 segundos
+    local elapsed = currentTime - timeStart
+    local remaining = math.max(0, hopTimeMax - elapsed)
+    ChronoLabel.Text = string.format("Hop: %02d.%02ds", math.floor(remaining), math.floor((remaining % 1) * 100))
+end)
+
+local function updateKillsUI()
+    killsLabel.Text = tostring(customKills)
+end
+
+--BUCLE PRINCIPAL DE TELETRANSPORTE
+local targetIndex = 1
+local tickCounter = 0
+
+RunService.Heartbeat:Connect(function()
+    tickCounter = tickCounter + 1
+    --Optimizado: Funciona cada 3 frames para evitar tirones (lag)
+    if tickCounter % 3 ~= 0 then return end 
+
+    local allPlayers = Players:GetPlayers()
+    if #allPlayers <= 1 then return end 
+
+    local target = allPlayers[targetIndex]
+    
+    --Busca un objetivo válido que esté vivo
+    while target == LocalPlayer or not target.Character or not target.Character:FindFirstChild("HumanoidRootPart") do
+        targetIndex = (targetIndex % #allPlayers) + 1
+        target = allPlayers[targetIndex]
+    end
+
+    local myChar = LocalPlayer.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local targetRoot = target.Character:FindFirstChild("HumanoidRootPart")
+    local targetHum = target.Character:FindFirstChild("Humanoid")
+
+    if myRoot and targetRoot then
+        -- Teletransporte constante al objetivo
+        -- Como tenemos BodyVelocity de Fly, no caeremos al piso ni moriremos
+        myRoot.CFrame = targetRoot.CFrame
+
+        --Detectar si lanzamos al jugador
+        if targetHum and not flungPlayers[target.Name] then
+            if targetRoot.AssemblyLinearVelocity.Magnitude > 150 or targetHum.Health <= 0 then
+                flungPlayers[target.Name] = true
+                customKills = customKills + 1
+                updateKillsUI()
+                
+                --Limpiar estado al reaparecer el enemigo
+                local respawnConn
+                respawnConn = target.CharacterAdded:Connect(function()
+                    flungPlayers[target.Name] = false
+                    if respawnConn then respawnConn:Disconnect() end
+                end)
+            end
+        end
+    end
+
+    --Cambiar de objetivo rápido
+    targetIndex = (targetIndex % #allPlayers) + 1
+end)
+
+-- SERVER HOP (45 Segundos)
+local function ExecuteRealServerHop()
+    local nextCursor = ""
+    local serverFound = false
+    while not serverFound do
+        local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Desc&limit=100"
+        if nextCursor ~= "" then url = url .. "&cursor=" .. nextCursor end
+        local success, result = pcall(function() return game:HttpGet(url) end)
+        if success and result then
+            local decoded = HttpService:JSONDecode(result)
+            if decoded and decoded.data then
+                local list = decoded.data
+                for i = #list, 2, -1 do
+                    local j = math.random(i)
+                    list[i], list[j] = list[j], list[i]
+                end
+                for _, server in ipairs(list) do
+                    if server.id ~= game.JobId and server.playing and server.maxPlayers then
+                        if server.playing < server.maxPlayers and server.playing >= 5 then
+                            serverFound = true
+                            pcall(function() TS:TeleportToPlaceInstance(game.PlaceId, server.id, LocalPlayer) end)
+                            task.wait(2)
+                            if not serverFound then break end
+                        end
+                    end
+                end
+                if decoded.nextPageCursor then nextCursor = decoded.nextPageCursor else break end
+            else break end
+        else break end
+        task.wait(1)
+    end
+    if not serverFound then pcall(function() TS:Teleport(game.PlaceId, LocalPlayer) end) end
+end
+
+task.spawn(function()
+    task.wait(hopTimeMax)
+    ExecuteRealServerHop()
+end)
+
+print("✅ Block-Invisfling, Fly (Anti-Muerte), Auto-Respawn y Hop(45s) Cargados con Éxito.")
+
